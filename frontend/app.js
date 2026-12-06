@@ -1,6 +1,6 @@
-const API_BASE = window.location.origin.startsWith('http')
-    ? window.location.origin
-    : 'http://localhost:3000';
+const API_BASE = window.location.hostname === 'localhost'
+    ? 'http://localhost:3000'
+    : 'https://clipsync-heam.onrender.com';
 
 const state = {
     accessToken: localStorage.getItem('accessToken') || '',
