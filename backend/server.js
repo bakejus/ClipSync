@@ -9,9 +9,11 @@ const YAML = require('yamljs');
 const swaggerDocument = YAML.load('./openapi.yaml');
 
 const app = express();
+const path = require('path');
 app.use(cors());
 app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+app.use(express.static(path.join(__dirname, '../frontend')));
 
 const pool = new Pool({
     user: process.env.POSTGRES_USER || 'postgres',
