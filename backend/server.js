@@ -15,13 +15,18 @@ app.use(express.json());
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use(express.static(path.join(__dirname, '../frontend')));
 
-const pool = new Pool({
-    user: process.env.POSTGRES_USER || 'postgres',
-    host: 'localhost',
-    database: process.env.POSTGRES_DB || 'clipsync',
-    password: process.env.POSTGRES_PASSWORD || 'postgres',
-    port: process.env.POSTGRES_PORT || 5432,
-});
+const pool = process.env.DATABASE_URL
+    ? new Pool({
+        connectionString: process.env.DATABASE_URL,
+        ssl: { rejectUnauthorized: false }
+    })
+    : new Pool({
+        user: process.env.POSTGRES_USER || 'postgres',
+        host: 'localhost',
+        database: process.env.POSTGRES_DB || 'clipsync',
+        password: process.env.POSTGRES_PASSWORD || 'postgres',
+        port: process.env.POSTGRES_PORT || 5432,
+    });
 
 // JWT raktai
 const ACCESS_TOKEN_SECRET = process.env.ACCESS_TOKEN_SECRET;
