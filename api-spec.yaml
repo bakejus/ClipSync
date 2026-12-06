@@ -1,0 +1,846 @@
+openapi: 3.0.0
+info:
+  title: ClipSync REST API
+  description: Vaizdo įrašų, komentarų ir medijos klipų platformos REST API su JWT autentifikacija ir rolių kontrole.
+  version: 2.0.0
+servers:
+  - url: https://clipsync-heam.onrender.com
+    description: Viešas Render serveris (Production)
+  - url: http://localhost:3000
+    description: Lokalus serveris (Development)
+
+tags:
+  - name: Auth
+    description: Autentifikacija ir žetonų valdymas
+  - name: Users
+    description: Naudotojų valdymas (Admin)
+  - name: Videos
+    description: Vaizdo įrašų valdymas
+  - name: Comments
+    description: Komentarų valdymas
+  - name: Clips
+    description: Komentarų medijos klipų valdymas
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Įveskite prisijungimo metu gautą accessToken
+
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: "Klaidos pranešimas"
+    RegisterInput:
+      type: object
+      required: [username, email, password]
+      properties:
+        username:
+          type: string
+          example: "Naujas_Narys"
+        email:
+          type: string
+          example: "narys@ktu.lt"
+        password:
+          type: string
+          example: "slaptazodis123"
+        role:
+          type: string
+          enum: [member, admin]
+          example: "member"
+    LoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          example: "Tomas_KTU"
+        password:
+          type: string
+          example: "slaptazodis123"
+    RefreshInput:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    VideoInput:
+      type: object
+      required: [title, url]
+      properties:
+        title:
+          type: string
+          example: "Naujas mokomasis video"
+        description:
+          type: string
+          example: "Trumpas video aprašymas"
+        url:
+          type: string
+          example: "https://youtube.com/watch?v=99999"
+    CommentInput:
+      type: object
+      required: [content]
+      properties:
+        author:
+          type: string
+          example: "Tomas_KTU"
+        content:
+          type: string
+          example: "Labai geras video, pridedu klipą!"
+    ClipInput:
+      type: object
+      required: [media_type, media_url]
+      properties:
+        media_type:
+          type: string
+          enum: [image, video_clip]
+          example: "video_clip"
+        media_url:
+          type: string
+          example: "https://imgur.com/my-clip.mp4"
+        timestamp_sec:
+          type: integer
+          example: 65
+
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Registruoti naują naudotoją
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Naudotojas užregistruotas
+          content:
+            application/json:
+              example:
+                id: 4
+                username: "Naujas_Narys"
+                email: "narys@ktu.lt"
+                role: "member"
+        '409':
+          description: Naudotojas jau egzistuoja
+          content:
+            application/json:
+              example:
+                error: "Naudotojas su tokiu vardu arba el. paštu jau egzistuoja"
+        '422':
+          description: Trūksta privalomų laukų
+          content:
+            application/json:
+              example:
+                error: "Privalomi laukai: username, email, password"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Prisijungti ir gauti Access bei Refresh žetonus (JWT)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginInput'
+      responses:
+        '200':
+          description: Sėkmingai prisijungta
+          content:
+            application/json:
+              example:
+                accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.access..."
+                refreshToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.refresh..."
+                user:
+                  id: 2
+                  username: "Tomas_KTU"
+                  role: "member"
+        '401':
+          description: Neteisingi prisijungimo duomenys
+          content:
+            application/json:
+              example:
+                error: "Neteisingas naudotojo vardas arba slaptažodis"
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Atnaujinti Access žetoną naudojant Refresh žetoną
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshInput'
+      responses:
+        '200':
+          description: Sugeneruotas naujas accessToken
+          content:
+            application/json:
+              example:
+                accessToken: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.new_access..."
+        '401':
+          description: Trūksta refreshToken
+          content:
+            application/json:
+              example:
+                error: "Nepateiktas refreshToken"
+        '403':
+          description: Refresh žetonas nebegalioja
+          content:
+            application/json:
+              example:
+                error: "Neteisingas arba nebegaliojantis refresh žetonas"
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Atsijungti ir panaikinti naudotojo Refresh žetoną
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Sėkmingai atsijungta
+          content:
+            application/json:
+              example:
+                message: "Sėkmingai atsijungta"
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas (Authorization: Bearer)"
+
+  /api/users:
+    get:
+      tags: [Users]
+      summary: Gauti visų registruotų naudotojų sąrašą (Admin)
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Naudotojų sąrašas
+          content:
+            application/json:
+              example:
+                - id: 1
+                  username: "Admin"
+                  email: "admin@clipsync.lt"
+                  role: "admin"
+                - id: 2
+                  username: "Tomas_KTU"
+                  email: "tomas@ktu.lt"
+                  role: "member"
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Nepakanka teisių (reikalinga admin rolė)
+          content:
+            application/json:
+              example:
+                error: "Prieiga draudžiama: reikalinga administratoriaus rolė"
+
+  /api/videos:
+    get:
+      tags: [Videos]
+      summary: 1. Gauti visų vaizdo įrašų sąrašą (su puslapiavimu)
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+      responses:
+        '200':
+          description: Sėkmingai grąžintas sąrašas
+          content:
+            application/json:
+              example:
+                - id: 1
+                  title: "KTU Saityno projektas"
+                  description: "Demonstracinis vaizdo įrašas"
+                  url: "https://youtube.com/watch?v=12345"
+                  user_id: 1
+                  created_at: "2026-11-15T10:00:00.000Z"
+    post:
+      tags: [Videos]
+      summary: 2. Sukurti naują vaizdo įrašą (Member / Admin)
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoInput'
+      responses:
+        '201':
+          description: Vaizdo įrašas sukurtas
+          content:
+            application/json:
+              example:
+                id: 4
+                title: "Naujas mokomasis video"
+                description: "Trumpas video aprašymas"
+                url: "https://youtube.com/watch?v=99999"
+                user_id: 2
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '422':
+          description: Trūksta privalomų laukų
+          content:
+            application/json:
+              example:
+                error: "Privalomi laukai: title, url"
+
+  /api/videos/{id}:
+    get:
+      tags: [Videos]
+      summary: 3. Gauti konkretų vaizdo įrašą pagal ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Vaizdo įrašas rastas
+          content:
+            application/json:
+              example:
+                id: 1
+                title: "KTU Saityno projektas"
+                description: "Demonstracinis vaizdo įrašas"
+                url: "https://youtube.com/watch?v=12345"
+                user_id: 1
+        '400':
+          description: Neteisingas ID formatas
+          content:
+            application/json:
+              example:
+                error: "Neteisingas vaizdo įrašo ID"
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
+    put:
+      tags: [Videos]
+      summary: 4. Atnaujinti vaizdo įrašą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VideoInput'
+      responses:
+        '200':
+          description: Vaizdo įrašas atnaujintas
+          content:
+            application/json:
+              example:
+                id: 1
+                title: "Atnaujintas pavadinimas"
+                description: "Atnaujintas aprašymas"
+                url: "https://youtube.com/watch?v=99999"
+                user_id: 1
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama keisti svetimą įrašą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama redaguoti kito naudotojo vaizdo įrašą"
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
+    delete:
+      tags: [Videos]
+      summary: 5. Ištrinti vaizdo įrašą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Sėkmingai ištrinta
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama trinti svetimą įrašą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama trinti kito naudotojo vaizdo įrašą"
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
+
+  /api/videos/{videoId}/comments:
+    get:
+      tags: [Comments]
+      summary: 6. Gauti visus konkretaus vaizdo įrašo komentarus
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Komentarų sąrašas grąžintas
+          content:
+            application/json:
+              example:
+                - id: 1
+                  video_id: 1
+                  author: "Tomas_KTU"
+                  content: "Puiki prezentacija!"
+                  user_id: 2
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
+    post:
+      tags: [Comments]
+      summary: 7. Pridėti komentarą prie konkretaus vaizdo įrašo (Member / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      responses:
+        '201':
+          description: Komentaras sukurtas
+          content:
+            application/json:
+              example:
+                id: 5
+                video_id: 1
+                author: "Tomas_KTU"
+                content: "Labai geras video, pridedu klipą!"
+                user_id: 2
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
+        '422':
+          description: Trūksta privalomų laukų
+          content:
+            application/json:
+              example:
+                error: "Privalomas laukas: content"
+
+  /api/comments/{id}:
+    get:
+      tags: [Comments]
+      summary: 8. Gauti vieną komentarą pagal ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Komentaras rastas
+          content:
+            application/json:
+              example:
+                id: 1
+                video_id: 1
+                author: "Tomas_KTU"
+                content: "Puiki prezentacija!"
+                user_id: 2
+        '404':
+          description: Komentaras nerastas
+          content:
+            application/json:
+              example:
+                error: "Komentaras nerastas"
+    put:
+      tags: [Comments]
+      summary: 9. Atnaujinti komentarą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      responses:
+        '200':
+          description: Komentaras atnaujintas
+          content:
+            application/json:
+              example:
+                id: 1
+                video_id: 1
+                author: "Tomas_KTU"
+                content: "Atnaujintas komentaro tekstas"
+                user_id: 2
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama redaguoti kito naudotojo komentarą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama redaguoti svetimą komentarą"
+        '404':
+          description: Komentaras nerastas
+          content:
+            application/json:
+              example:
+                error: "Komentaras nerastas"
+    delete:
+      tags: [Comments]
+      summary: 10. Ištrinti komentarą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Sėkmingai ištrinta
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama trinti kito naudotojo komentarą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama trinti svetimą komentarą"
+        '404':
+          description: Komentaras nerastas
+          content:
+            application/json:
+              example:
+                error: "Komentaras nerastas"
+
+  /api/comments/{commentId}/clips:
+    get:
+      tags: [Clips]
+      summary: 11. Gauti visus konkretaus komentaro klipus (su filtravimu)
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: media_type
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [image, video_clip]
+      responses:
+        '200':
+          description: Klipų sąrašas grąžintas
+          content:
+            application/json:
+              example:
+                - id: 1
+                  comment_id: 1
+                  media_type: "image"
+                  media_url: "https://imgur.com/clipsync/err_screenshot.png"
+                  timestamp_sec: 180
+                  user_id: 2
+        '404':
+          description: Komentaras nerastas
+          content:
+            application/json:
+              example:
+                error: "Komentaras nerastas"
+    post:
+      tags: [Clips]
+      summary: 12. Pridėti klipą prie konkretaus komentaro (Member / Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: commentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClipInput'
+      responses:
+        '201':
+          description: Klipas sukurtas
+          content:
+            application/json:
+              example:
+                id: 3
+                comment_id: 1
+                media_type: "video_clip"
+                media_url: "https://imgur.com/my-clip.mp4"
+                timestamp_sec: 65
+                user_id: 2
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '404':
+          description: Komentaras nerastas
+          content:
+            application/json:
+              example:
+                error: "Komentaras nerastas"
+        '422':
+          description: Neteisingi arba trūkstami laukai
+          content:
+            application/json:
+              example:
+                error: "Privalomi laukai: media_type (image | video_clip), media_url"
+
+  /api/clips/{id}:
+    get:
+      tags: [Clips]
+      summary: 13. Gauti vieną klipą pagal ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Klipas rastas
+          content:
+            application/json:
+              example:
+                id: 1
+                comment_id: 1
+                media_type: "image"
+                media_url: "https://imgur.com/clipsync/err_screenshot.png"
+                timestamp_sec: 180
+                user_id: 2
+        '404':
+          description: Klipas nerastas
+          content:
+            application/json:
+              example:
+                error: "Klipas nerastas"
+    put:
+      tags: [Clips]
+      summary: 14. Atnaujinti klipą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClipInput'
+      responses:
+        '200':
+          description: Klipas atnaujintas
+          content:
+            application/json:
+              example:
+                id: 1
+                comment_id: 1
+                media_type: "video_clip"
+                media_url: "https://imgur.com/updated-clip.mp4"
+                timestamp_sec: 90
+                user_id: 2
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama redaguoti svetimą klipą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama redaguoti kito naudotojo klipą"
+        '404':
+          description: Klipas nerastas
+          content:
+            application/json:
+              example:
+                error: "Klipas nerastas"
+    delete:
+      tags: [Clips]
+      summary: 15. Ištrinti klipą (Tik savininkas pagal ID arba Admin)
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '204':
+          description: Sėkmingai ištrinta
+        '401':
+          description: Neprisijungęs naudotojas
+          content:
+            application/json:
+              example:
+                error: "Reikalingas prisijungimo žetonas"
+        '403':
+          description: Draudžiama trinti svetimą klipą
+          content:
+            application/json:
+              example:
+                error: "Draudžiama trinti kito naudotojo klipą"
+        '404':
+          description: Klipas nerastas
+          content:
+            application/json:
+              example:
+                error: "Klipas nerastas"
+
+  /api/videos/{id}/dashboard:
+    get:
+      tags: [Videos]
+      summary: 16. Video dashboard, sukonstruota iš kelių esybių
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Sėkmingai sukonstruota suvestinė iš Video, Comments ir Clips
+          content:
+            application/json:
+              example:
+                video:
+                  id: 1
+                  title: "KTU Saityno projektas"
+                  url: "https://youtube.com/watch?v=12345"
+                stats:
+                  comments_count: 2
+                  clips_count: 2
+                comments:
+                  - id: 1
+                    author: "Tomas_KTU"
+                    content: "Puiki prezentacija!"
+                    clips:
+                      - id: 1
+                        media_type: "image"
+                        media_url: "https://imgur.com/clipsync/err_screenshot.png"
+                        timestamp_sec: 180
+        '400':
+          description: Neteisingas ID formatas
+          content:
+            application/json:
+              example:
+                error: "Neteisingas vaizdo įrašo ID"
+        '404':
+          description: Vaizdo įrašas nerastas
+          content:
+            application/json:
+              example:
+                error: "Vaizdo įrašas nerastas"
